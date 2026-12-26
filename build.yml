@@ -1,0 +1,46 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build EXE
+        shell: bash
+        run: |
+          mkdir app && cp index.html app/ && cd app
+          curl -fLo three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' index.html
+          echo '{"name":"aistrike","version":"1.0.0","description":"AI Strike","author":"me","main":"main.js","build":{"appId":"com.aistrike.game","productName":"AIStrike","files":["**/*"],"win":{"target":"portable"}}}' > package.json
+          cat > main.js <<'JS'
+          const {app,BrowserWindow}=require('electron');
+          app.whenReady().then(()=>{const w=new BrowserWindow({width:1280,height:720,autoHideMenuBar:true,fullscreen:true});w.loadFile('index.html')});
+          app.on('window-all-closed',()=>app.quit());
+          JS
+          npm i -D electron@33 electron-builder@25
+          npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: AIStrike-exe, path: app/dist/*.exe }
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build APK
+        run: |
+          mkdir -p app/www && cp index.html app/www/ && cd app
+          curl -fLo www/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' www/index.html
+          npm init -y
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init AIStrike com.aistrike.game --web-dir www
+          npx cap add android
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+          cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: AIStrike-apk, path: app/android/app/build/outputs/apk/debug/app-debug.apk }
